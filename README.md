@@ -473,7 +473,7 @@ and only requests carrying an `Origin` header (browsers) are refused.
 ```bash
 docker build --target dev -t aviasales-mcp-dev .
 docker run --rm aviasales-mcp-dev pytest -q
-docker run --rm -v "$(pwd)":/app -w /app aviasales-mcp-dev ruff check src/ tests/
+docker run --rm -u "$(id -u):$(id -g)" -v "$(pwd)":/app -w /app aviasales-mcp-dev ruff check src/ tests/
 ```
 
 CI runs the suite on Python 3.12, 3.13 and 3.14 plus a Docker image build — see

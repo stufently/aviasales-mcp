@@ -11,11 +11,16 @@ RUN pip install --no-cache-dir .
 
 ENV PYTHONUNBUFFERED=1
 
+# Nothing here needs root: the server talks stdio and HTTPS and keeps no files.
+RUN groupadd --gid 1000 app && useradd --uid 1000 --gid 1000 --create-home app
+
 FROM base AS dev
 
 RUN pip install --no-cache-dir ".[dev]"
 
 COPY tests/ tests/
+RUN chown -R app:app /app
+USER app
 
 FROM base AS runtime
 
@@ -33,4 +38,5 @@ LABEL io.modelcontextprotocol.server.name="io.github.stufently/aviasales-mcp" \
 # image still sees a missing token as missing.
 ENV AVIASALES_API_TOKEN=introspection-placeholder-not-a-key
 
+USER app
 ENTRYPOINT ["aviasales-mcp"]

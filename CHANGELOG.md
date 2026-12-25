@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- The Docker images run as the unprivileged user `app` (UID 1000) instead of root.
+  The server keeps no files, so `docker run` commands are unchanged. The published
+  image picks this up with the next release.
+
 ## 0.6.0 — 2026-11-08
 
 ### Added
