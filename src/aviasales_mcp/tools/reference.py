@@ -8,6 +8,7 @@ than the whole file.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 import time
@@ -77,6 +78,10 @@ async def _dataset(path: str) -> list[dict]:
         raise
 
     items = [item for item in data if isinstance(item, dict)] if isinstance(data, list) else []
+    if not items:
+        # No dataset is ever empty: caching this would blank the lookups for a day.
+        logger.warning("%s answered without any entries", path)
+        return cached[1] if cached is not None else []
     _cache[path] = (time.monotonic(), items)
     return items
 
@@ -298,28 +303,37 @@ def _resolve_place(
 ) -> tuple[tuple[float, float], dict] | None:
     """Turn a place name or code into coordinates, preferring cities over airports.
 
+    An exact airport match still beats a partial city one: "ORD" is O'Hare, not
+    the first city with "ord" somewhere in its name.
+
     Resolution happens against the datasets we already cache, so there is no
     third-party geocoder in the loop and nothing new to rate-limit.
     """
     needle = query.strip().lower()
     if not needle:
         return None
+    best: tuple[tuple[bool, bool, int], tuple[float, float], dict, str] | None = None
     for dataset, kind in ((cities, "city"), (airports, "airport")):
-        for rank in range(5):
-            for item in dataset:
-                if not _matches(item, needle) or _rank(item, needle) != rank:
-                    continue
-                coords = _coordinates(item)
-                if coords is None:
-                    continue
-                return coords, {
-                    "matched": kind,
-                    "code": item.get("code", ""),
-                    "name": item.get("name", ""),
-                    "country_code": item.get("country_code", ""),
-                    "coordinates": {"lat": coords[0], "lon": coords[1]},
-                }
-    return None
+        for item in dataset:
+            if not _matches(item, needle):
+                continue
+            rank = _rank(item, needle)
+            key = (rank > 2, kind == "airport", rank)
+            if best is not None and key >= best[0]:
+                continue
+            coords = _coordinates(item)
+            if coords is not None:
+                best = (key, coords, item, kind)
+    if best is None:
+        return None
+    _, coords, item, kind = best
+    return coords, {
+        "matched": kind,
+        "code": item.get("code", ""),
+        "name": item.get("name", ""),
+        "country_code": item.get("country_code", ""),
+        "coordinates": {"lat": coords[0], "lon": coords[1]},
+    }
 
 
 @guard(_error, hint=_LOOKUP_HINT)
@@ -385,14 +399,16 @@ async def find_nearest_airports(
             "coordinates.",
         )
 
-    airports = await _dataset(_dataset_path("airports", locale))
-
+    airports_path = _dataset_path("airports", locale)
     origin_info: dict[str, Any]
     if use_coordinates:
+        airports = await _dataset(airports_path)
         point = (float(latitude), float(longitude))
         origin_info = {"matched": "coordinates", "coordinates": {"lat": point[0], "lon": point[1]}}
     else:
-        cities = await _dataset(_dataset_path("cities", locale))
+        airports, cities = await asyncio.gather(
+            _dataset(airports_path), _dataset(_dataset_path("cities", locale))
+        )
         resolved = _resolve_place(near, cities, airports)
         if resolved is None:
             return _error(

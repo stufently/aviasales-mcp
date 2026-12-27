@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed
+
+- Flight tools treat `"data": null` from the API as "no results" instead of crashing.
+- `find_nearest_airports`: an exact airport code beats a partial city name ("ORD" resolved to
+  Bordeaux), and the two datasets are downloaded at the same time.
+- A dataset answer of an unexpected shape no longer replaces the cached copy for a day.
+- `get_alternative_directions` reports the currency of its prices.
+
 ### Security
 
 - The Docker images run as the unprivileged user `app` (UID 1000) instead of root.

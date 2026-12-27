@@ -414,7 +414,7 @@ async def search_flights(
         market=market,
         one_way=str(one_way).lower() if one_way else None,
     )
-    tickets = [_format_v3_ticket(t, block) for t in resp.get("data", [])]
+    tickets = [_format_v3_ticket(t, block) for t in (resp.get("data") or [])]
     considered = len(tickets)
     if filtering:
         tickets = _apply_time_filter(tickets, after, before)
@@ -522,7 +522,7 @@ async def get_prices_calendar(
         min_trip_duration=min_trip_duration,
         max_trip_duration=max_trip_duration,
     )
-    raw = resp.get("data", {})
+    raw = resp.get("data") or {}
     result = {}
     for key, val in raw.items():
         if isinstance(val, dict):
@@ -610,7 +610,7 @@ async def get_latest_prices(
     # Despite the v3 path this endpoint answers in the v2 shape (value/gate/
     # depart_date). Running it through the v3 formatter returned price=None,
     # airline="" and departure_at="" for every row.
-    tickets = [_format_v2_ticket(t, block) for t in resp.get("data", [])]
+    tickets = [_format_v2_ticket(t, block) for t in (resp.get("data") or [])]
     payload: dict[str, Any] = {
         "status": "ok",
         "currency": resp.get("currency", currency),
@@ -702,7 +702,7 @@ async def get_city_directions(
     currency = validation.currency_code(currency, settings.aviasales_default_currency)
 
     resp = await get("/v1/city-directions", origin=origin, currency=currency)
-    raw = resp.get("data", {})
+    raw = resp.get("data") or {}
     # This endpoint returns no `link`, so the deep link has to be rebuilt from
     # the route and dates or every result would be unclickable.
     data = {
@@ -780,7 +780,7 @@ async def get_flexible_date_prices(
         currency=currency,
         market=market,
     )
-    tickets = [_format_v2_ticket(t, block) for t in resp.get("data", [])]
+    tickets = [_format_v2_ticket(t, block) for t in (resp.get("data") or [])]
     tickets.sort(key=lambda t: (t["price"] is None, t["price"]))
     payload: dict[str, Any] = {
         "status": "ok",
@@ -853,7 +853,7 @@ async def search_by_price_range(
         currency=currency,
         market=market,
     )
-    tickets = [_format_price_range_ticket(t) for t in resp.get("data", [])]
+    tickets = [_format_price_range_ticket(t) for t in (resp.get("data") or [])]
     payload: dict[str, Any] = {
         "status": "ok",
         "currency": resp.get("currency", currency),
@@ -916,10 +916,11 @@ async def get_alternative_directions(
         currency=currency,
         market=market,
     )
-    prices = resp.get("prices", [])
+    prices = resp.get("prices") or []
     data = [_format_v2_ticket(t) for t in prices] if isinstance(prices, list) else prices
     payload: dict[str, Any] = {
         "status": "ok",
+        "currency": resp.get("currency", currency),
         "origins": resp.get("origins", []),
         "destinations": resp.get("destinations", []),
         # Same per-adult-economy cache as the other price tools, so it carries
