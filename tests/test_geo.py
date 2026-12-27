@@ -2,7 +2,7 @@ import httpx
 import pytest
 import respx
 
-from aviasales_mcp.tools.reference import _haversine, find_nearest_airports
+from aviasales_mcp.tools.reference import _haversine, _resolve_place, find_nearest_airports
 
 API_BASE = "https://api.travelpayouts.com"
 
@@ -209,3 +209,16 @@ async def test_coordinate_hints_name_the_way_out():
 
     neither = await find_nearest_airports()
     assert "Pattaya" in neither["hint"]
+
+def test_exact_airport_code_beats_a_partial_city_name():
+    bordeaux = {"code": "BOD", "name": "Bordeaux", "coordinates": {"lat": 44.8, "lon": -0.6}}
+    chicago = {"code": "CHI", "name": "Chicago", "coordinates": {"lat": 41.9, "lon": -87.6}}
+    ohare = {
+        "code": "ORD",
+        "name": "O'Hare",
+        "city_code": "CHI",
+        "coordinates": {"lat": 41.98, "lon": -87.9},
+    }
+    for query, code in [("ORD", "ORD"), ("ord", "ORD"), ("CHI", "CHI"), ("bord", "BOD")]:
+        resolved = _resolve_place(query, [bordeaux, chicago], [ohare])
+        assert resolved is not None and resolved[1]["code"] == code, query

@@ -600,7 +600,8 @@ async def test_get_alternative_directions_success():
         )
     )
 
-    result = await get_alternative_directions("MOW", "BKK")
+    result = await get_alternative_directions("MOW", "BKK", currency="usd")
+    assert result["currency"] == "usd"
     assert result["origins"] == ["MOW", "LED"]
     ticket = result["data"][0]
     assert ticket["price"] == 41000
@@ -928,3 +929,21 @@ async def test_validation_errors_carry_an_actionable_hint(call, expected_in_hint
     assert expected_in_hint in result["hint"]
     # The API-failure hint would be actively wrong here: nothing was sent.
     assert "Retry" not in result["hint"]
+
+@respx.mock
+async def test_null_data_is_an_empty_result_not_a_crash():
+    respx.get(url__startswith=API_BASE).mock(
+        return_value=httpx.Response(200, json={"success": True, "data": None, "prices": None})
+    )
+    for call in (
+        search_flights("MOW", "LED"),
+        get_prices_calendar("MOW", "LED"),
+        get_latest_prices(origin="MOW"),
+        get_popular_directions("BKK"),
+        get_city_directions("MOW"),
+        get_flexible_date_prices("MOW", "BKK", "2026-09-10"),
+        search_by_price_range("MOW", 10000, 30000),
+        get_alternative_directions("MOW", "BKK"),
+    ):
+        result = await call
+        assert result["status"] == "ok" and not result["data"], result

@@ -168,13 +168,19 @@ async def test_persistent_rate_limit_returns_an_error_dict(monkeypatch):
 
 @respx.mock
 @pytest.mark.asyncio
-async def test_stale_cache_is_served_when_refresh_fails(monkeypatch):
+@pytest.mark.parametrize(
+    "refresh",
+    [httpx.Response(500, text="down"), httpx.Response(200, json={"unexpected": "shape"})],
+    ids=["http-error", "wrong-shape"],
+)
+async def test_stale_cache_is_served_when_refresh_fails(monkeypatch, refresh):
+    monkeypatch.setattr(client, "RETRY_BACKOFF", 0.0)
     route = _mock_airports()
     await lookup_airports(search="LHR")
 
     # Expire the cache, then make the refresh fail.
     monkeypatch.setattr(reference, "CACHE_TTL_SECONDS", -1)
-    route.mock(return_value=httpx.Response(500, text="down"))
+    route.mock(return_value=refresh)
 
     result = await lookup_airports(search="LHR")
     assert result["data"][0]["code"] == "LHR"
